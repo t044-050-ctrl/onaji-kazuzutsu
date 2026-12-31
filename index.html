@@ -3,10 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>おなじかずずつ</title>
-    <meta property="og:title" content="おなじかずずつ">
-    <meta property="og:description" content="【１年算数】おなじかずずつ わけわけする学習アプリです。">
-    <meta property="og:type" content="website">
+  <title>おなじ かずずつ</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -178,6 +175,49 @@
     .btn-reset-side:active {
       transform: translateY(3px);
       box-shadow: 0 2px 0 #d1b78a;
+    }
+
+    /* 包含除用：枠の「ふやす」「へらす」ボタン */
+    .btn-zone-ctrl {
+      font-weight: 900;
+      border-radius: 1rem;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.15s ease;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.25rem;
+      white-space: nowrap;
+    }
+
+    .btn-zone-ctrl:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      transform: none !important;
+    }
+
+    .btn-zone-add {
+      background: linear-gradient(180deg, #7be0b8 0%, #44c292 100%);
+      color: #ffffff;
+      border: 2px solid #2da176;
+      box-shadow: 0 4px 0 #23805d;
+    }
+
+    .btn-zone-add:not(:disabled):active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #23805d;
+    }
+
+    .btn-zone-remove {
+      background: linear-gradient(180deg, #ffe3e9 0%, #ffc2d0 100%);
+      color: #a82c4b;
+      border: 2px solid #f095aa;
+      box-shadow: 0 4px 0 #d46f87;
+    }
+
+    .btn-zone-remove:not(:disabled):active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #d46f87;
     }
 
     .btn-next {
@@ -1139,6 +1179,8 @@
     let dragState = null;
     let wrongTimer = null;
     let isAnimatingHanamaru = false;
+    let groupingZoneCount = 1; // 包含除で表示中の枠数（1〜6）
+    const MAX_GROUPING_ZONES = 6;
 
     // ボーナスステージ状態変数
     const BONUS_COUNT = 3;
@@ -1261,6 +1303,52 @@
       updateZoneCounts();
     }
 
+    function createDropZoneElement(index, isGrouping) {
+      const q = getCurrentQuestion();
+      const unit = getUnit(q.item);
+      const zone = document.createElement('div');
+      zone.className = `drop-zone relative flex flex-col justify-start items-center ${isGrouping ? 'type-grouping' : ''}`;
+      zone.dataset.zoneId = `zone-${index}`;
+
+      const countBadge = document.createElement('div');
+      countBadge.className = 'zone-count absolute top-2 right-2 bg-[#fff4d6] border border-[#f0d08a] text-[#7a5724] text-xs sm:text-sm font-black px-2 py-0.5 rounded-full pointer-events-none';
+      countBadge.textContent = formatCount(0, unit);
+
+      const itemsWrap = document.createElement('div');
+      itemsWrap.className = 'zone-items w-full flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 pt-6 pb-2 min-h-[100px]';
+
+      zone.appendChild(countBadge);
+      zone.appendChild(itemsWrap);
+
+      // タップで移動
+      zone.addEventListener('click', (e) => {
+        if (selectedItem && !e.target.closest('.draggable-item')) {
+          moveItemToZone(selectedItem, zone);
+        }
+      });
+
+      return zone;
+    }
+
+    function applyGroupingGridLayout() {
+      const zones = Array.from(zonesContainer.querySelectorAll('.drop-zone'));
+      const count = zones.length;
+      zonesContainer.className = 'w-full grid gap-2 sm:gap-3 items-stretch';
+      if (count <= 4) {
+        // 1〜4つは全体に4つ入るくらいの大きさ
+        zonesContainer.classList.add('grid-cols-2', 'sm:grid-cols-4');
+      } else if (count === 5) {
+        zonesContainer.classList.add('grid-cols-3', 'sm:grid-cols-5');
+      } else {
+        // 6つのときは横6列に狭めて表示
+        zonesContainer.classList.add('grid-cols-3', 'sm:grid-cols-6');
+      }
+      const btnAdd = document.getElementById('btn-zone-add');
+      const btnRemove = document.getElementById('btn-zone-remove');
+      if (btnAdd) btnAdd.disabled = count >= MAX_GROUPING_ZONES;
+      if (btnRemove) btnRemove.disabled = count <= 1;
+    }
+
     function renderQuestion() {
       if (wrongTimer) {
         clearTimeout(wrongTimer);
@@ -1283,45 +1371,83 @@
       } else {
         qBadge.style.backgroundColor = '#64c5a3';
         questionText.textContent = `${q.item.name}が ${formatCount(q.total, unit)} あります。1人に ${formatCount(q.perGroup, unit)}ずつ わけると なん人に わけられるかな？`;
-        hintText.textContent = `1つの わくに ${formatCount(q.perGroup, unit)}ずつ いれよう！`;
+        hintText.textContent = `1つの わくに ${formatCount(q.perGroup, unit)}ずつ いれて、「ふやす」で わくを ふやそう！`;
       }
 
       // ドロップ枠の生成
       zonesContainer.innerHTML = '';
-      zonesContainer.className = 'w-full grid gap-3 sm:gap-4';
-      if (q.groups === 2) {
-        zonesContainer.classList.add('grid-cols-2');
-      } else if (q.groups === 3) {
-        zonesContainer.classList.add('grid-cols-3');
-      } else if (q.groups === 4) {
-        zonesContainer.classList.add('grid-cols-2', 'sm:grid-cols-4');
-      } else {
-        zonesContainer.classList.add('grid-cols-2', 'sm:grid-cols-3', 'lg:grid-cols-5');
-      }
 
-      for (let i = 0; i < q.groups; i++) {
-        const zone = document.createElement('div');
-        zone.className = `drop-zone relative flex flex-col justify-start items-center ${q.type === 'grouping' ? 'type-grouping' : ''}`;
-        zone.dataset.zoneId = `zone-${i}`;
+      if (q.type === 'grouping') {
+        groupingZoneCount = 1;
+        const firstZone = createDropZoneElement(0, true);
+        zonesContainer.appendChild(firstZone);
 
-        const countBadge = document.createElement('div');
-        countBadge.className = 'zone-count absolute top-2 right-2 bg-[#fff4d6] border border-[#f0d08a] text-[#7a5724] text-xs sm:text-sm font-black px-2 py-0.5 rounded-full pointer-events-none';
-        countBadge.textContent = formatCount(0, unit);
+        // 右側に「ふやす」「へらす」ボタンを縦に配置
+        const ctrlWrap = document.createElement('div');
+        ctrlWrap.id = 'grouping-ctrl-wrap';
+        ctrlWrap.className = 'flex flex-col items-start justify-center gap-2 sm:gap-2.5 p-1';
 
-        const itemsWrap = document.createElement('div');
-        itemsWrap.className = 'zone-items w-full flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 pt-6 pb-2 min-h-[100px]';
+        const btnAdd = document.createElement('button');
+        btnAdd.id = 'btn-zone-add';
+        btnAdd.type = 'button';
+        btnAdd.className = 'btn-zone-ctrl btn-zone-add text-xs sm:text-sm px-2.5 py-2 sm:py-2.5 w-24 sm:w-28';
+        btnAdd.textContent = '＋ ふやす';
 
-        zone.appendChild(countBadge);
-        zone.appendChild(itemsWrap);
+        const btnRemove = document.createElement('button');
+        btnRemove.id = 'btn-zone-remove';
+        btnRemove.type = 'button';
+        btnRemove.className = 'btn-zone-ctrl btn-zone-remove text-xs sm:text-sm px-2.5 py-2 sm:py-2.5 w-24 sm:w-28';
+        btnRemove.textContent = '－ へらす';
 
-        // タップで移動
-        zone.addEventListener('click', (e) => {
-          if (selectedItem && !e.target.closest('.draggable-item')) {
-            moveItemToZone(selectedItem, zone);
-          }
+        btnAdd.addEventListener('click', () => {
+          const zones = zonesContainer.querySelectorAll('.drop-zone');
+          if (zones.length >= MAX_GROUPING_ZONES) return;
+          const newZone = createDropZoneElement(zones.length, true);
+          zonesContainer.insertBefore(newZone, ctrlWrap);
+          groupingZoneCount = zones.length + 1;
+          applyGroupingGridLayout();
+          updateZoneCounts();
+          playPop();
         });
 
-        zonesContainer.appendChild(zone);
+        btnRemove.addEventListener('click', () => {
+          const zones = Array.from(zonesContainer.querySelectorAll('.drop-zone'));
+          if (zones.length <= 1) return;
+          const lastZone = zones[zones.length - 1];
+          // 消す枠の中に入っていたイラストはトレイに戻す
+          const insideItems = lastZone.querySelectorAll('.draggable-item');
+          insideItems.forEach((item) => {
+            trayEl.appendChild(item);
+            item.classList.remove('returning');
+            void item.offsetWidth;
+            item.classList.add('returning');
+          });
+          lastZone.remove();
+          groupingZoneCount = zones.length - 1;
+          applyGroupingGridLayout();
+          updateZoneCounts();
+          playPop();
+        });
+
+        ctrlWrap.appendChild(btnAdd);
+        ctrlWrap.appendChild(btnRemove);
+        zonesContainer.appendChild(ctrlWrap);
+        applyGroupingGridLayout();
+      } else {
+        zonesContainer.className = 'w-full grid gap-3 sm:gap-4';
+        if (q.groups === 2) {
+          zonesContainer.classList.add('grid-cols-2');
+        } else if (q.groups === 3) {
+          zonesContainer.classList.add('grid-cols-3');
+        } else if (q.groups === 4) {
+          zonesContainer.classList.add('grid-cols-2', 'sm:grid-cols-4');
+        } else {
+          zonesContainer.classList.add('grid-cols-2', 'sm:grid-cols-3', 'lg:grid-cols-5');
+        }
+
+        for (let i = 0; i < q.groups; i++) {
+          zonesContainer.appendChild(createDropZoneElement(i, false));
+        }
       }
 
       // トレイのアイテム生成
@@ -1964,6 +2090,16 @@
       }
       hideWrongBanner();
       resetItemsToTray(true);
+      const q = getCurrentQuestion();
+      if (q && q.type === 'grouping') {
+        const zones = Array.from(zonesContainer.querySelectorAll('.drop-zone'));
+        for (let i = zones.length - 1; i >= 1; i--) {
+          zones[i].remove();
+        }
+        groupingZoneCount = 1;
+        applyGroupingGridLayout();
+        updateZoneCounts();
+      }
       playPop();
     });
 
